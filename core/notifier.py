@@ -199,6 +199,7 @@ class Notifier:
             {"command": "status", "description": "Состояние бота и аккаунтов"},
             {"command": "last", "description": "Последние чеки"},
             {"command": "errors", "description": "Последние ошибки"},
+            {"command": "debug", "description": "Диагностика: что видит бот"},
         ]})
         offset = 0
         while True:
@@ -220,6 +221,8 @@ class Notifier:
                         self.notify(self.last_text())
                     elif cmd == "/errors":
                         self.notify(self.errors_text())
+                    elif cmd == "/debug":
+                        self.notify(self.debug_text())
                 except Exception as ex:  # noqa: BLE001
                     self.notify(f"Ошибка команды: {html.escape(repr(ex))}")
 
@@ -247,6 +250,7 @@ class Notifier:
             lines.append(f"{i}. {ICONS.get(w.status, '🔴')} <b>{e(d['name'])}</b>{e(uname)} — {w.status}")
             lines.append(f"    💬 {e(d['chats'])} • в опросе: {len(w.peers)} чатов")
             lines.append(f"    📡 апдейт: {self._ago(w.last_rx)} • опрос: {self._ago(w.last_poll)}")
+            lines.append(f"    📨 получено: {w.cnt['raw'] + w.cnt['ev']} • ссылок на чеки: {w.cnt['links']}")
         st = eng.stats
         lines += ["", f"🎯 Чеки с запуска: ✅ {st['success']} • ⚠️ {st['fail']} • ⏱ {st['timeout']} • ❌ {st['error']}"]
         if eng.send_ms:
@@ -260,7 +264,7 @@ class Notifier:
             lines += [f"• {t} {e(a)}: {e(x[:120])}" for t, a, x in list(eng.problems)[:5]]
         else:
             lines += ["", "✅ Ошибок нет"]
-        lines += ["", "/last — последние чеки • /errors — ошибки"]
+        lines += ["", "/last — чеки • /errors — ошибки • /debug — что видит бот"]
         return "\n".join(lines)[:4000]
 
     def last_text(self) -> str:
@@ -283,3 +287,21 @@ class Notifier:
             return "✅ Ошибок нет"
         return ("🚨 <b>Последние проблемы:</b>\n\n" + "\n".join(
             f"• {t} {e(a)}: {e(x)}" for t, a, x in self.engine.problems))[:4000]
+
+    def debug_text(self) -> str:
+        e, eng = html.escape, self.engine
+        mode = "ВСЕ чаты" if (eng.settings.get("monitor_all")) else "только выбранные (CHATS)"
+        lines = [f"🔧 <b>Диагностика</b> • режим: {mode}", ""]
+        for w in eng.workers.values():
+            c = w.cnt
+            lines.append(f"<b>{e(w.label)}</b> — {w.status}")
+            lines.append(f"  апдейтов: raw {c['raw']} / event {c['ev']} • дублей {c['dup']} • своих {c['own']}")
+            lines.append(f"  от ботов {c['bot']} • чат не в списке {c['off']} • без ссылки {c['nolink']} • ссылок {c['links']}")
+            lines.append(f"  последний апдейт: {self._ago(w.last_rx)}")
+            for t, chat, txt, verdict in list(w.trace)[:6]:
+                lines.append(f"  {t} «{e(chat[:20])}»: {e(txt)} → <i>{e(verdict)}</i>")
+            lines.append("")
+        if not eng.workers:
+            lines.append("Ни один аккаунт не запущен — смотри /errors и логи Render.")
+        lines.append("Если «апдейтов» = 0 при живых чатах — Telegram не шлёт события этому аккаунту.")
+        return "\n".join(lines)[:4000]

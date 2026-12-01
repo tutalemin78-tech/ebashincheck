@@ -17,9 +17,9 @@ BOT_SERVICES = {
 # Префиксы start-параметров
 ACCEPT_PREFIX = {
     "cryptobot": ("CQ",),
-    "xrocket": ("mci_", "mc_", "ci_", "c_", "ch_", "mch_", "t_"),
+    "xrocket": ("t_", "mci_", "mc_", "ci_", "c_", "ch_", "mch_"),
     "wallet": ("C-", "c-"),
-    "laveshka": (),   # формат неизвестен — берём ссылки, рядом с которыми «чек/получить»
+    "laveshka": ("chq_", "chm_", "chk_", "cq_"),
 }
 REJECT_PREFIX = {
     "cryptobot": ("IV", "iv", "ref", "BU"),
@@ -30,7 +30,7 @@ REJECT_PREFIX = {
 
 # Ссылки вида t.me/bot?start=…  и  t.me/bot/app?startapp=…  (mini app — так xRocket раздаёт чеки сейчас)
 LINK_RE = re.compile(
-    r"(?:https?://)?(?:t|telegram)\.(?:me|dog)/(?P<bot>[A-Za-z0-9_]+)(?:/[A-Za-z0-9_]+)?"
+    r"(?:https?://)?(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/(?P<bot>[A-Za-z0-9_]+)(?:/[A-Za-z0-9_]+)?"
     r"\?(?:[A-Za-z0-9_=&\-]*?&)?(?P<kind>startapp|start)=(?P<param>[A-Za-z0-9_\-]+)",
     re.I,
 )
@@ -113,10 +113,15 @@ def _is_hinted(*texts: str) -> bool:
     return any(w in joined for w in HINT_WORDS)
 
 
+# У этих сервисов форматы чеков разные (t_, mci_, mc_, chq_ …) и меняются — берём любую ссылку,
+# кроме явно «не чековых» (реферальные, счета на оплату). Лишний /start боту безвреден.
+ACCEPT_ALL = {"xrocket", "laveshka"}
+
+
 def _accept(service: str, param: str, hinted: bool) -> bool:
     if param.startswith(REJECT_PREFIX.get(service, ())):
         return False
-    if param.startswith(ACCEPT_PREFIX.get(service, ())):
+    if service in ACCEPT_ALL or param.startswith(ACCEPT_PREFIX.get(service, ())):
         return True
     return hinted  # неизвестный формат — берём только если рядом слова «получить/чек»
 

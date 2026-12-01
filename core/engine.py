@@ -97,6 +97,9 @@ class AccountWorker:
         self.last_rx = 0.0          # когда пришло последнее обновление от Telegram
         self.last_poll = 0.0        # когда последний раз успешно отработал страховочный опрос
         self._unmatched: set[str] = set()
+        self._done: set = set()                 # уже обработанные сообщения (защита от дублей push/event/опрос)
+        self.cnt = {"raw": 0, "ev": 0, "dup": 0, "own": 0, "bot": 0, "off": 0, "nolink": 0, "links": 0}
+        self.trace: deque = deque(maxlen=12)    # последние сообщения и что с ними сделали (для /debug)
 
     # ---- утилиты ----
     @property
@@ -124,6 +127,10 @@ class AccountWorker:
             self.me = await self.client.get_me()
             # Raw-хендлер: без построения высокоуровневых событий — минимум задержки
             self.client.add_event_handler(self.on_raw, events.Raw(NEW_UPDATES))
+            # Второй независимый путь получения сообщений — на случай, если один из них не сработает.
+            # Дубли отсекаются в _ingest.
+            self.client.add_event_handler(self.on_event, events.NewMessage(incoming=True))
+            self.client.add_event_handler(self.on_event, events.MessageEdited(incoming=True))
             for cid, title in (self.acc.get("chats") or {}).items():
                 try:
                     self.titles[int(cid)] = title
@@ -254,10 +261,24 @@ class AccountWorker:
     async def on_raw(self, upd) -> None:
         t0 = time.perf_counter()
         self.last_rx = time.time()
+        self.cnt["raw"] += 1
         try:
             self._ingest(upd.message, t0)
         except Exception as e:  # noqa: BLE001
             self.log("error", f"Ошибка обработки сообщения: {e!r}")
+
+    async def on_event(self, event) -> None:
+        t0 = time.perf_counter()
+        self.last_rx = time.time()
+        self.cnt["ev"] += 1
+        try:
+            self._ingest(event.message, t0)
+        except Exception as e:  # noqa: BLE001
+            self.log("error", f"Ошибка обработки сообщения: {e!r}")
+
+    def _tr(self, cid: int, m, verdict: str) -> None:
+        self.trace.appendleft((time.strftime("%H:%M:%S"), self.titles.get(cid) or str(cid),
+                               " ".join((m.message or "").split())[:50], verdict))
 
     def _push_bot(self, uid: int, m) -> None:
         """Ответ бота: кладём во входящие и мгновенно будим ожидающие активации."""
@@ -281,17 +302,31 @@ class AccountWorker:
                 self._waiters.remove(fut)
 
     def _ingest(self, m, t0: float | None = None) -> None:
-        """Синхронный и быстрый разбор: ответ бота -> inbox, пост с чеком -> задача активации."""
-        if not isinstance(m, types.Message) or m.out:
+        """Синхронный и быстрый разбор: ответ бота -> inbox, пост с чеком -> мгновенная активация."""
+        if not isinstance(m, types.Message):
             return
-        t0 = t0 or time.perf_counter()
+        cnt = self.cnt
+        if m.out:
+            cnt["own"] += 1
+            return
         pid = m.peer_id
+        cid = utils.get_peer_id(pid)
+        mk = (cid, m.id, m.edit_date)
+        if mk in self._done:
+            cnt["dup"] += 1
+            return
+        if len(self._done) > 20000:
+            self._done.clear()
+        self._done.add(mk)
+        t0 = t0 or time.perf_counter()
         if isinstance(pid, types.PeerUser) and pid.user_id in self.bot_ids:
+            cnt["bot"] += 1
             self._push_bot(pid.user_id, m)
             return
         eng = self.engine
-        cid = utils.get_peer_id(pid)
         if not eng.running or not eng.watching(self.acc, cid):
+            cnt["off"] += 1
+            self._tr(cid, m, "чат не отслеживается")
             return
         services = eng.settings.get("services", {})
         links = [l for l in extract_links(m) if services.get(l.service, True)]
@@ -300,14 +335,19 @@ class AccountWorker:
             seen = self.seen if st.get("claim_all_accounts", True) else eng.global_seen
             lag = self._lag(m)
             for link in links:
+                cnt["links"] += 1
                 key = (link.service, link.param)
                 if key in seen:
+                    self._tr(cid, m, f"{link.service}: дубль ссылки")
                     continue
                 seen.add(key)
+                self._tr(cid, m, f"ЧЕК {link.service} [{link.kind}] → активирую")
                 seq0 = self._rx_seq
                 pre, fire_ms = self._fire(link, t0)   # запрос уходит прямо сейчас, до создания задачи
                 eng.spawn(self.claim(link, cid, t0, key, seen, pre, fire_ms, lag, seq0))
             return
+        cnt["nolink"] += 1
+        self._tr(cid, m, "нет ссылки на чек")
         self._log_unmatched(m, cid)
         if not m.reply_markup:
             return
