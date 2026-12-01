@@ -1,0 +1,15 @@
+ЗАПУСК НА RENDER (Web Service)
+1) Регион: Frankfurt (самое важное для скорости). Менять регион у готового сервиса нельзя — создай новый.
+2) Build Command:  pip install -r requirements-headless.txt
+   Start Command:  python headless.py
+3) Environment (см. render_env.example.txt):
+   API_ID, API_HASH, SESSION_1..SESSION_10, BOT_TOKEN, OWNER_ID
+   - BOT_TOKEN: из @BotFather. OWNER_ID: твой числовой ID (например, из @userinfobot).
+   - Открой своего бота в Telegram и нажми Start — иначе он не сможет тебе писать.
+4) Uptime-пинг: URL сервиса каждые 5-10 минут.
+5) После деплоя в Logs должно быть:
+   "BOT_TOKEN: задан • OWNER_ID: ...", "Бот @... подключён, команда /status активна",
+   "Подключён и слушает чаты" по каждому аккаунту. В Telegram придёт "Check Hunter запущен".
+6) Команды в боте: /status  /last  /errors
+
+ВАЖНО: строки SESSION_* и токен бота — это полный доступ к аккаунту/боту. Не клади их в репозиторий.

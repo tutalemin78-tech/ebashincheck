@@ -1,0 +1,4 @@
+telethon>=1.36
+cryptg>=0.4
+uvloop>=0.19; sys_platform != "win32"
+python-socks[asyncio]>=2.4

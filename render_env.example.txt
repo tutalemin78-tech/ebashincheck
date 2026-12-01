@@ -1,0 +1,13 @@
+# Скопируй эти переменные в Render -> Environment. Реальные значения НЕ выкладывай в репозиторий.
+API_ID=
+API_HASH=
+SESSION_1=
+SESSION_2=
+SESSION_3=
+# Уведомления и команда /status (обязательно для /status):
+BOT_TOKEN=токен_от_BotFather
+OWNER_ID=твой_числовой_Telegram_ID
+# Необязательно:
+# CHATS=         (пусто = слушать ВСЕ чаты, личные, каналы, группы)
+# POLL_SEC=0.5
+# PROXY=socks5://user:pass@host:port
