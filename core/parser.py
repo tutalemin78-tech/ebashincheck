@@ -17,10 +17,8 @@ BOT_SERVICES = {
 # Префиксы start-параметров
 ACCEPT_PREFIX = {
     "cryptobot": ("CQ",),
-    # t_<id> — формат обычных чеков xRocket (t.me/xrocket?start=t_...).
     "xrocket": ("mci_", "mc_", "ci_", "c_", "ch_", "mch_", "t_"),
     "wallet": ("C-", "c-"),
-    # chq_ — формат чеков Laveshka в ссылках startapp.
     "laveshka": ("chq_",),
 }
 REJECT_PREFIX = {
