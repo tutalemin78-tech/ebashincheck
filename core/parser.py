@@ -19,7 +19,7 @@ ACCEPT_PREFIX = {
     "cryptobot": ("CQ",),
     "xrocket": ("mci_", "mc_", "ci_", "c_", "ch_", "mch_", "t_"),
     "wallet": ("C-", "c-"),
-    "laveshka": ("chq_",),
+    "laveshka": (),   # формат неизвестен — берём ссылки, рядом с которыми «чек/получить»
 }
 REJECT_PREFIX = {
     "cryptobot": ("IV", "iv", "ref", "BU"),
@@ -28,7 +28,7 @@ REJECT_PREFIX = {
     "laveshka": ("ref", "inv"),
 }
 
-# Ссылки вида t.me/bot?start=… и t.me/bot/app?startapp=…
+# Ссылки вида t.me/bot?start=…  и  t.me/bot/app?startapp=…  (mini app — так xRocket раздаёт чеки сейчас)
 LINK_RE = re.compile(
     r"(?:https?://)?(?:t|telegram)\.(?:me|dog)/(?P<bot>[A-Za-z0-9_]+)(?:/[A-Za-z0-9_]+)?"
     r"\?(?:[A-Za-z0-9_=&\-]*?&)?(?P<kind>startapp|start)=(?P<param>[A-Za-z0-9_\-]+)",
@@ -84,8 +84,8 @@ class CheckLink:
     param: str        # start-параметр
     label: str = ""   # текст кнопки
     amount: tuple | None = None   # (значение, тикер)
-    kind: str = "start"           # start | startapp
-    url: str = ""                 # исходная ссылка
+    kind: str = "start"           # start | startapp (mini app)
+    url: str = ""                 # исходная ссылка (для диагностики)
 
     @property
     def amount_text(self) -> str:
@@ -114,10 +114,9 @@ def _is_hinted(*texts: str) -> bool:
 
 
 def _accept(service: str, param: str, hinted: bool) -> bool:
-    normalized = param.lower()
-    if any(normalized.startswith(prefix.lower()) for prefix in REJECT_PREFIX.get(service, ())):
+    if param.startswith(REJECT_PREFIX.get(service, ())):
         return False
-    if any(normalized.startswith(prefix.lower()) for prefix in ACCEPT_PREFIX.get(service, ())):
+    if param.startswith(ACCEPT_PREFIX.get(service, ())):
         return True
     return hinted  # неизвестный формат — берём только если рядом слова «получить/чек»
 
