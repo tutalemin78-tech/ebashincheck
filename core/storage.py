@@ -25,7 +25,7 @@ DEFAULT_SETTINGS: dict = {
     # --- поведение ---
     "services": {"cryptobot": True, "xrocket": True, "wallet": True},
     "claim_all_accounts": True,   # каждый аккаунт активирует чек сам (для мульти-чеков)
-    "monitor_all": False,         # мониторить ВСЕ чаты на ВСЕХ аккаунтах
+    "monitor_all": True,          # по умолчанию мониторить все чаты на всех аккаунтах
     "auto_subscribe": True,       # автоматически подписываться на каналы, если чек требует
     "click_delay_ms": 0,          # задержка перед активацией (0 = мгновенно)
     "retries": 3,                 # попыток активации
